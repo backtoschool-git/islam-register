@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Islam Register</title>
+<meta name="theme-color" content="#1F4E78">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Register">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="top">
+      <h1>Islam Register</h1>
+      <button id="sync" class="pill" title="Sync with Google Drive"><span class="dot"></span><span id="syncTxt">Offline</span></button>
+    </div>
+    <nav id="tabs">
+      <button data-v="today" aria-pressed="true">Today</button>
+      <button data-v="register" aria-pressed="false">Register</button>
+      <button data-v="lessons" aria-pressed="false">Lessons</button>
+      <button data-v="setup" aria-pressed="false">Setup</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- TODAY -->
+    <section id="v-today" class="split">
+      <div class="left">
+        <div class="week">
+          <button id="prevW" class="nav" aria-label="Previous week">‹</button>
+          <div id="days" class="days"></div>
+          <button id="nextW" class="nav" aria-label="Next week">›</button>
+        </div>
+        <div class="dayhead"><h2 id="dayTitle"></h2><button id="goToday" class="btn sm">Today</button></div>
+        <div id="lessonList"></div>
+        <button id="extra" class="btn ghost wide">+ Mark another class</button>
+      </div>
+      <div class="right" id="session"></div>
+    </section>
+
+    <!-- REGISTER -->
+    <section id="v-register" hidden>
+      <div class="bar"><select id="regCls" aria-label="Class"></select><select id="regMon" aria-label="Month"></select><span class="grow"></span><button id="xl" class="btn go">Download Excel</button></div>
+      <div class="card scroll"><table id="regTbl"></table></div>
+      <div class="key"><span><b style="background:#e8746b"></b>below 75%</span><span><b style="background:#f2c94c"></b>75–89%</span><span><b style="background:#5cb85c"></b>90% and above</span><span>Late counts as attended.</span></div>
+    </section>
+
+    <!-- LESSONS -->
+    <section id="v-lessons" hidden>
+      <div class="bar"><select id="lesCls" aria-label="Class"></select><span class="grow"></span><a id="logLink" class="btn" target="_blank" rel="noopener" hidden>Open Lesson Log sheet</a></div>
+      <div id="lesList"></div>
+    </section>
+
+    <!-- SETUP -->
+    <section id="v-setup" hidden>
+      <div class="card pad" id="s-google"></div>
+      <div class="card pad">
+        <h3>Timetable</h3>
+        <p class="muted">Upload the timetable as a picture or PDF (the aSc timetable you get from school). The app reads the days, times and class names. Check them, then save. When a new timetable comes out, just upload it again.</p>
+        <label class="btn go file">Upload timetable<input type="file" id="ttFile" accept="image/*,application/pdf" hidden></label>
+        <div id="ttProg" class="muted"></div>
+        <div id="ttPreview"></div>
+        <div id="ttList"></div>
+      </div>
+      <div class="card pad" id="s-classes"></div>
+      <div class="card pad" id="s-install"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="timetable.js"></script>
+<script src="google.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
