@@ -6,12 +6,24 @@
   const TIME_RE = /^(\d{1,2})[:.](\d{2})$/;
   const CLS_RE = /^(\d{1,2})\s*[-–—_.]?\s*([A-Z$§]{1,3})\s*[-–—_.]?\s*(\d{1,2})$/i;
 
+  // Text recognition often misreads underlined letters: S → 5, 8, $ ; 1 → t, l, I.
+  const LETTER_FIX = { '5': 'S', '8': 'S', '$': 'S', '§': 'S', '0': 'O' };
+  const DIGIT_FIX = { t: '1', l: '1', I: '1', i: '1', '|': '1', '!': '1', O: '0', o: '0', S: '5', s: '5', B: '8', Z: '2', z: '2' };
   function normCls(s) {
-    const m = String(s).trim().match(CLS_RE);
-    if (!m) return null;
-    const letters = m[2].toUpperCase().replace(/[$§]/g, 'S');
-    if (/^(AM|PM)$/.test(letters)) return null;
-    return m[1] + '-' + letters + m[3];
+    const raw = String(s).trim().replace(/[“”"'‘’.,:;]+$/g, '').replace(/^[“”"'‘’]+/g, '');
+    const m = raw.match(CLS_RE);
+    if (m) {
+      const letters = m[2].toUpperCase().replace(/[$§]/g, 'S');
+      if (/^(AM|PM)$/.test(letters)) return null;
+      return m[1] + '-' + letters + m[3];
+    }
+    // aSc style "12-S4" read with look-alike characters, e.g. "12-54", "12-81", "12-St"
+    const h = raw.match(/^(\d{1,2})\s*[-–—_]\s*([A-Za-z0-9$§])([A-Za-z0-9|!]{1,2})$/);
+    if (!h) return null;
+    const L = /[A-Za-z]/.test(h[2]) ? h[2].toUpperCase() : LETTER_FIX[h[2]];
+    const num = h[3].split('').map(c => /\d/.test(c) ? c : DIGIT_FIX[c]).join('');
+    if (!L || !/^\d{1,2}$/.test(num)) return null;
+    return h[1] + '-' + L + num;
   }
   function normTime(s) {
     const m = String(s).match(TIME_RE);
@@ -91,7 +103,7 @@
     const v = all.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s*[-–]\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     const iso = (d, m, y) => y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
     const validity = v ? { from: iso(v[1], v[2], v[3]), to: iso(v[4], v[5], v[6]) } : null;
-    return { lessons, validity, days: cols.map(c => c.day) };
+    return { lessons, validity, days: cols.map(c => c.day), grid: { cols, rows, colW, pitch } };
   }
 
   root.TT = { parseWords, normCls, normTime };

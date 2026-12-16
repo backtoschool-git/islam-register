@@ -258,9 +258,33 @@ async function readTimetable(file) {
   await worker.setParameters({ tessedit_pageseg_mode: '11' });
   const words = [];
   for (const c of [grey, dark]) { const r = await worker.recognize(c); (r.data.words || []).forEach(w => { if (w.confidence > 10) words.push({ t: w.text, x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 }); }); }
+  window.__ttWords = words;
+  let res;
+  try { res = TT.parseWords(words); } catch (e) { await worker.terminate(); prog(''); throw e; }
+  // Second look: every coloured box on the grid is a lesson. Re-read any box the first pass missed.
+  const g = res.grid, sctx = canvas.getContext('2d');
+  const coloured = (x, y) => { let n = 0, t = 0; [-0.42, -0.34, 0.34, 0.42].forEach(dx => [-0.25, 0, 0.25].forEach(dy => { t++; const d = sctx.getImageData(Math.round(x + dx * g.colW), Math.round(y + dy * g.pitch), 1, 1).data; const mx = Math.max(d[0], d[1], d[2]), mn = Math.min(d[0], d[1], d[2]); if (mx - mn > 40 || (mx < 225 && mn > 60)) n++; })); return n >= t * 0.75; };
+  const missed = [];
+  g.cols.forEach(c => g.rows.forEach(r => {
+    if (res.lessons.some(l => l.day === c.day && l.start <= r.start && l.end >= r.end)) return;
+    if (coloured(c.x, r.y)) missed.push({ c, r });
+  }));
+  for (let i = 0; i < missed.length; i++) {
+    const { c, r } = missed[i];
+    prog('Checking coloured boxes… ' + (i + 1) + '/' + missed.length);
+    const w = Math.round(g.colW * 0.9), h = Math.round(g.pitch * 0.9), crop = document.createElement('canvas');
+    crop.width = w * 2; crop.height = h * 2;
+    const cc = crop.getContext('2d'); cc.drawImage(dark, c.x - w / 2, r.y - h / 2, w, h, 0, 0, w * 2, h * 2);
+    await worker.setParameters({ tessedit_pageseg_mode: '6' });
+    const out = await worker.recognize(crop), toks = String(out.data.text || '').split(/\s+/).filter(Boolean);
+    let cls = null;
+    for (let j = 0; j < toks.length && !cls; j++) cls = TT.normCls(toks[j]) || (toks[j + 1] ? TT.normCls(toks[j] + toks[j + 1]) : null);
+    res.lessons.push({ day: c.day, start: r.start, end: r.end, cls: cls || '' });
+  }
+  res.lessons.sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
   await worker.terminate();
   prog('');
-  return TT.parseWords(words);
+  return res;
 }
 function loadLib(src) { return new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Needs internet to read a timetable.')); document.head.appendChild(s); }); }
 
@@ -270,10 +294,11 @@ function renderDraft() {
   if (!draft) { box.innerHTML = ''; return; }
   box.innerHTML = `<h3 style="margin-top:16px">Check the timetable</h3><p class="muted">Fix anything that was read wrongly, then save.</p>
   <div class="row"><label>Valid from <input type="date" id="dFrom" value="${draft.from || ''}"></label><label>to <input type="date" id="dTo" value="${draft.to || ''}"></label></div>
-  <div class="scroll"><table class="tt"><thead><tr><th>Day</th><th>Start</th><th>End</th><th>Class</th><th></th></tr></thead><tbody>${draft.lessons.map((l, i) => `<tr data-r="${i}"><td><select data-f="day">${[0, 1, 2, 3, 4, 5, 6].map(d => `<option value="${d}" ${d === l.day ? 'selected' : ''}>${DN[d]}</option>`).join('')}</select></td><td><input type="time" data-f="start" value="${l.start}"></td><td><input type="time" data-f="end" value="${l.end}"></td><td><input type="text" data-f="cls" value="${esc(l.cls)}" style="width:90px"></td><td><button class="btn sm" data-rm="${i}" aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table></div>
+  <div class="scroll"><table class="tt"><thead><tr><th>Day</th><th>Start</th><th>End</th><th>Class</th><th></th></tr></thead><tbody>${draft.lessons.map((l, i) => `<tr data-r="${i}"><td><select data-f="day">${[0, 1, 2, 3, 4, 5, 6].map(d => `<option value="${d}" ${d === l.day ? 'selected' : ''}>${DN[d]}</option>`).join('')}</select></td><td><input type="time" data-f="start" value="${l.start}"></td><td><input type="time" data-f="end" value="${l.end}"></td><td><input type="text" data-f="cls" value="${esc(l.cls)}" style="width:90px${l.cls ? '' : ';border:2px solid var(--A)'}" placeholder="?"></td><td><button class="btn sm" data-rm="${i}" aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table></div>
   <div class="row"><button class="btn sm" id="dAdd">+ Add lesson</button><span class="grow"></span><button class="btn" id="dCancel">Cancel</button><button class="btn go" id="dSave">Save timetable</button></div>`;
 }
 function saveDraft() {
+  if (draft.lessons.some(l => l.start && !String(l.cls).trim())) return toast('Type the class name in the empty box (it was a coloured box the app could not read)');
   const ls = draft.lessons.filter(l => l.cls && l.start).map(l => ({ ...l, cls: TT.normCls(l.cls) || l.cls.trim().toUpperCase() }));
   if (!ls.length) return toast('Add at least one lesson');
   const t = { id: draft.id || String(Date.now()), from: $('dFrom').value, to: $('dTo').value, added: Date.now(), lessons: ls };
