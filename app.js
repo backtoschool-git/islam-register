@@ -297,16 +297,22 @@ function renderDraft() {
   <div class="scroll"><table class="tt"><thead><tr><th>Day</th><th>Start</th><th>End</th><th>Class</th><th></th></tr></thead><tbody>${draft.lessons.map((l, i) => `<tr data-r="${i}"><td><select data-f="day">${[0, 1, 2, 3, 4, 5, 6].map(d => `<option value="${d}" ${d === l.day ? 'selected' : ''}>${DN[d]}</option>`).join('')}</select></td><td><input type="time" data-f="start" value="${l.start}"></td><td><input type="time" data-f="end" value="${l.end}"></td><td><input type="text" data-f="cls" value="${esc(l.cls)}" style="width:90px${l.cls ? '' : ';border:2px solid var(--A)'}" placeholder="?"></td><td><button class="btn sm" data-rm="${i}" aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table></div>
   <div class="row"><button class="btn sm" id="dAdd">+ Add lesson</button><span class="grow"></span><button class="btn" id="dCancel">Cancel</button><button class="btn go" id="dSave">Save timetable</button></div>`;
 }
+// guess links for class names: same section, e.g. 12-S1 → 11S1
+function autoLink() {
+  const sec = s => (s.match(/([A-Z]+\d+)$/i) || [])[1];
+  let added = false;
+  allClasses().forEach(c => { if (!S.map[c]) { const g = S.sheetTabs.find(tb => tb.replace(/[^A-Z0-9]/gi, '').toUpperCase() === c.replace(/[^A-Z0-9]/gi, '')) || S.sheetTabs.find(tb => sec(tb) && sec(tb).toUpperCase() === (sec(c) || '').toUpperCase()); if (g) { S.map[c] = g; added = true; } } });
+  if (added) changed('tt');
+}
 function saveDraft() {
   if (draft.lessons.some(l => l.start && !String(l.cls).trim())) return toast('Type the class name in the empty box (it was a coloured box the app could not read)');
   const ls = draft.lessons.filter(l => l.cls && l.start).map(l => ({ ...l, cls: TT.normCls(l.cls) || l.cls.trim().toUpperCase() }));
   if (!ls.length) return toast('Add at least one lesson');
   const t = { id: draft.id || String(Date.now()), from: $('dFrom').value, to: $('dTo').value, added: Date.now(), lessons: ls };
   S.tts = S.tts.filter(x => x.id !== t.id).concat(t);
-  // guess links for new class names: same section, e.g. 12-S1 → 11S1
-  const sec = s => (s.match(/([A-Z]+\d+)$/i) || [])[1];
-  [...new Set(ls.map(l => l.cls))].forEach(c => { if (!S.map[c]) { const g = S.sheetTabs.find(tb => tb.replace(/[^A-Z0-9]/gi, '').toUpperCase() === c.replace(/[^A-Z0-9]/gi, '')) || S.sheetTabs.find(tb => sec(tb) && sec(tb).toUpperCase() === (sec(c) || '').toUpperCase()); if (g) S.map[c] = g; } });
+  autoLink();
   draft = null; persist(); changed('tt'); renderDraft(); renderSetup(); toast('Timetable saved');
+  if (G.hasToken()) fullSync().then(renderSetup);
 }
 
 // New tab for a new class
@@ -342,8 +348,8 @@ function parseTab(values) {
   }
   for (let r = 3; r < values.length; r++) {
     const row = values[r] || [], idx = String(row[1] || '').trim(), nm = String(row[2] || '').trim();
-    if (!idx && !nm) break;
-    const id = idx || nm; students.push([id, nm]);
+    if (!idx) break;
+    const id = idx; students.push([id, nm]);
     Object.entries(cols).forEach(([d, c]) => { const v = String(row[c] || '').trim().toUpperCase(); if (/^[PLA]$/.test(v)) (marks[d] || (marks[d] = {}))[id] = v; });
   }
   return { cols, students, marks };
@@ -464,6 +470,7 @@ async function fullSync() {
     const meta = await G.sheetMeta(S.sheetId); S.sheetTabs = meta.sheets.map(s => s.properties.title); S.sheetName = meta.properties.title;
     await findLog(); await pullTT();
     Object.keys(S.map).forEach(c => { if (!S.sheetTabs.includes(S.map[c])) delete S.map[c]; });
+    autoLink();
     await loadTabs([...new Set(Object.values(S.map))]);
     await loadLog();
     S.syncedAt = Date.now(); persist();
