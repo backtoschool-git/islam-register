@@ -63,7 +63,9 @@ const students = cls => (S.tabs[tabOf(cls)] || {}).students || [];
 const marksOf = (cls, date) => S.marks[tabOf(cls) + '|' + date] || {};
 
 // ---------- theme ----------
-function theme() { const c = COLS[parseKey(sel).getMonth()]; document.documentElement.style.setProperty('--m', c); document.querySelector('meta[name=theme-color]').content = c; }
+// Same monthly colours as the old app: Nov blue, Dec green, Jan purple, Feb orange, Mar teal, Apr maroon (then repeats)
+const MONTH_COL = ['#1F4E78', '#3c6e2a', '#5B2C6F', '#C55A11', '#0E6655', '#943634'];
+function theme() { const c = MONTH_COL[(parseKey(sel).getMonth() + 2) % 6]; document.documentElement.style.setProperty('--m', c); document.querySelector('meta[name=theme-color]').content = c; }
 
 // ---------- TODAY ----------
 function weekStart(k) { const d = parseKey(k); d.setDate(d.getDate() - d.getDay()); return key(d); }
@@ -595,7 +597,12 @@ let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view === 'setup') renderSetup(); });
 addEventListener('online', () => { setSyncState(); pushQueue(); });
 addEventListener('offline', setSyncState);
-addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(() => view === 'today' && renderToday(), 200); });
+// Redraw only when the layout really changes (phone <-> PC width), never when the phone keyboard opens.
+let wide = matchMedia('(min-width:900px)').matches;
+addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(() => {
+  const w = matchMedia('(min-width:900px)').matches; if (w === wide) return; wide = w;
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (view === 'today') renderToday(); }, 200); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && G.hasToken()) fullSync(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 
